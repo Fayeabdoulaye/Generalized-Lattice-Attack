@@ -3,45 +3,69 @@ This code is built on top of:
     Copyright : MengceZheng
     URL : https://github.com/MengceZheng/GCPRSA/blob/main/attack.py
 
-Theoretical framework:
+Theoretical framework
 ─────────────────────────────────────────────────────────────────────────────
-Key equation : e*u - v * psi_{a,b,c}(N) = 1
+Key equation : e*d - v * psi_{a,b,c}(N) = w   <=>   v*psi + w = 0 (mod e),  w ANY integer constant
 
-psi_{a,b,c}(N) = (ap^2+bp+c)(aq^2+bq+c)
-               = A*(p+q)^2 + B*(p+q) + C   with
+
+
+psi_{a,b,c}(N) = (ap^2+bp+c)(aq^2+bq+c) = A*(p+q)^2 + B*(p+q) + C   with
     A = a*c
     B = a*b*N + b*c
     C = a^2*N^2 + (b^2 - 2*a*c)*N + c^2
-All computable from (N, a, b, c) alone — no knowledge of p, q needed.
+Unknowns : x = v ,  y = p+q .
 
-Linearisation : z = A*v*y^2 + w   (w = 1 by convention)
-Bounds (Theorem):
-    alpha = log_N(e)
-    eps1  = log_N(16*mu),   eps2 = log_N(sqrt(mu) + 1)
-    eta   : extra exponent in the Z bound (eta=0 recovers the base case)
-    V = N^{alpha + delta - 2 + eps1}        (bound on v)
-    Y = N^{1/2 + eps2}                      (bound on y = p+q)
-    Z = V * Y^2 * N^eta                 (bound on z = A*v*y^2 + w)
+─── CASE 1 : A != 0 and gcd(A, e) = 1  (A invertible mod e) ─────────────────
+    x*y^2 + x*(A'*y + B') + gamma = 0 (mod e)
+        A' = A^{-1}*B ,  B' = A^{-1}*C ,  gamma = A^{-1}*w      (mod e)
+    Linearisation  z = x*y^2 :      P(x,y,z) = z + A'*x*y + B'*x + gamma
+    Shifts  x^l * y^r * P^k * e^{s-k}   for
+        E1 = {(k,l,r) | r in {0,1}, k=0..s, l=0..s-k}
+        E2 = {(k,l,r) | r=2..floor(tau*s), k=0..s, l=0}
+    eps1 = log_N(32*mu),  eps2 = log_N(sqrt(mu)+1)
+    X = N^{alpha+delta-2+eps1},  Y = N^{1/2+eps2},  Z = N^{alpha+delta-1+eps1+2*eps2}
+    Conditions :
+        delta < min(1 - eps1 - 2*eps2 ,  2 - eps1 - sqrt(alpha*(1+2*eps2)))
+        alpha < (2-eps1)^2 / (1+2*eps2)
 
-Shift polynomials — lexicographic order on (k, i, j):
-    Main shifts  : v^i * y^j * f^k * e^{m-k},  k=0..m, i=0..m-k, j in {0,1}
-    Extra shifts : y^j * f^k * e^{m-k},  j=2..floor(tau*m), k=floor(j/tau)..m
+─── CASE 2 : A = 0 (a = 0 or c = 0) and gcd(B, e) = 1  (B invertible mod e) ─
+    x*y + x*B' + gamma' = 0 (mod e)
+        B' = B^{-1}*C ,  gamma' = B^{-1}*w                       (mod e)
+    Linearisation  z = x*y :        P(x,z) = z + B'*x + gamma'
+    Shifts  x^l * y^r * P^k * e^{s-k}   for
+        F1 = {(k,l,r) | r=0,        k=0..s, l=0..s-k}
+        F2 = {(k,l,r) | r=1..floor(tau*s), k=0..s, l=0}
+    eps1 = log_N(8*sqrt(mu)),  eps2 = log_N(sqrt(mu)+1)
+    X = N^{alpha+delta-1+eps1},  Y = N^{1/2+eps2},  Z = N^{alpha+delta-1/2+eps1+eps2}
+    Conditions :
+        delta < min(1/2 - eps1 - eps2,
+                    (7+2*eps2)/6 - (1/3)*sqrt((1+2*eps2)*(1+2*eps2+6*alpha)) - eps1)
+        alpha < ((7+2*eps2-6*eps1)^2 - 4*(1+2*eps2)^2) / (24*(1+2*eps2))
 
-Theoretical conditions (with eta):
-    (C1) delta + eta < 1 - eps1 - 2*eps2
-    (C2) delta < 2 - eta - eps1 - sqrt((alpha-eta)*(1+2*eps2))
-    (C3) alpha < 3 - 2*delta - eta - 2*eps1 - 2*eps2
-               + (delta+eta-1+eps1+2*eps2)^2 / (1+2*eps2)
-    Effective: delta < min(C1, C2)
+
+
+Triangularity (independent of the size of A, B, C, A', B', gamma)
+─────────────────────────────────────────────────────────────────────────────
+  * P is monic in z, so the shift (k,l,r) has the monomial  x^l y^r z^k  with
+    coefficient exactly  e^{s-k}  (it is the ONLY term of the expansion that
+    produces this monomial after the reduction  x*y^u -> z).
+  * Every other monomial of the shift is the leading monomial of a shift that
+    comes EARLIER in the row order  (E1 sorted lexicographically by (k,l,r),
+    then E2 sorted by (k,r)  /  F1 by (k,l), then F2 by (k,r)).
+  * Case 2 : every monomial is the leading monomial of a shift -> square,
+    lower-triangular lattice.
+  * Case 1 : the constant term gamma creates monomials y^r' z^k' (r'>=2,
+    k' < floor(r'/tau)) that are the leading monomial of NO shift. They are
+    kept as extra columns placed AFTER the square triangular block
+    (lattice = [ T | O ], T lower triangular, rows < columns).
+create_lattice() checks all of this at run time and returns the diagonal.
 
 Recovery:
-    y0 = p+q found as root of f.
+    y0 = p+q found as root of the polynomials.
     Solve X^2 - y0*X + N = 0  =>  p, q = (y0 +/- sqrt(y0^2 - 4N)) / 2
 ─────────────────────────────────────────────────────────────────────────────
 """
 import time
-from sage.all import *
-from sage.crypto.util import *
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -55,151 +79,435 @@ def psi_coefficients(N, a_coef, b_coef, c_coef):
         A = a*c
         B = a*b*N + b*c
         C = a^2*N^2 + (b^2 - 2*a*c)*N + c^2
-    Requirement : a > 0.
     """
     a, b, c = Integer(a_coef), Integer(b_coef), Integer(c_coef)
     A = a * c
     B = a * b * N + b * c
-    C = a**2 * N**2 + (b**2 - 2*a*c) * N + c**2
+    C = a^2 * N^2 + (b^2 - 2*a*c) * N + c^2
     return A, B, C
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  CASE SELECTION  (A invertible mod e  /  A = 0 and B invertible mod e)
+# ═══════════════════════════════════════════════════════════════════════════
+
+def select_case(A, B, e):
+    """
+    Return the case of the attack:
+        1 : A != 0 and gcd(A, e) = 1      (A invertible mod e)
+        2 : A  = 0 and gcd(B, e) = 1      (B invertible mod e)
+    Raise ValueError when the required coefficient is not invertible mod e.
+    """
+    e = Integer(e)
+    if A != 0:
+        g = gcd(A, e)
+        if g != 1:
+            raise ValueError(f"A = {A} is not invertible mod e (gcd = {g}).")
+        return 1
+    if B == 0:
+        raise ValueError("A = 0 and B = 0 : psi does not depend on p+q.")
+    g = gcd(B, e)
+    if g != 1:
+        raise ValueError(f"B is not invertible mod e (gcd = {g}).")
+    return 2
+
+
+def normalised_coefficients(case, A, B, C, e, w=1):
+    """
+    Case 1 : (A', B', gamma)  = (A^{-1}B, A^{-1}C, A^{-1}w)  mod e
+    Case 2 : (0 , B', gamma') = (0, B^{-1}C, B^{-1}w)        mod e
+    """
+    e = Integer(e)
+    if case == 1:
+        Ainv = inverse_mod(A, e)
+        return (Ainv * B) % e, (Ainv * C) % e, (Ainv * w) % e
+    Binv = inverse_mod(B, e)
+    return Integer(0), (Binv * C) % e, (Binv * w) % e
 
 
 # ═══════════════════════════════════════════════════════════════════════════
 #  THEORETICAL CONDITIONS CHECK
 # ═══════════════════════════════════════════════════════════════════════════
 
-def check_conditions(N, e, delta, mu, eta=0):
+def attack_exponents(N, e, delta, mu, case):
+    """
+    Return (alpha, eps1, eps2, X_exp, Y_exp, Z_exp) so that
+        X = N^X_exp ,  Y = N^Y_exp ,  Z = N^Z_exp .
+    """
+    RF  = RealField(200)
+    lN  = RF(N).log()
+    alpha = RF(e).log() / lN
+    mu_ = RF(mu)
+    eps2 = (mu_.sqrt() + 1).log() / lN
+    d = RF(delta)
+    if case == 1:
+        eps1  = (32 * mu_).log() / lN
+        X_exp = alpha + d - 2 + eps1
+        Y_exp = RF(1) / 2 + eps2
+        Z_exp = alpha + d - 1 + eps1 + 2*eps2
+    else:
+        eps1  = (8 * mu_.sqrt()).log() / lN
+        X_exp = alpha + d - 1 + eps1
+        Y_exp = RF(1) / 2 + eps2
+        Z_exp = alpha + d - RF(1)/2 + eps1 + eps2
+    return alpha, eps1, eps2, X_exp, Y_exp, Z_exp
+
+
+def psi_lower_bound(N, A, B, C, mu):
+    """
+    Rigorous lower bound of psi(y) = A*y^2 + B*y + C on the admissible range
+    of y = p+q :   2*sqrt(N) <= y <= (1+mu)*sqrt(N/mu)   (q < p < mu*q).
+    Computable from (N, a, b, c, mu) only.  Min over the endpoints and over
+    the vertex of the parabola when it lies inside the range.
+    """
+    RF = RealField(200)
+    y_lo = Integer(floor(2 * RF(N).sqrt()))
+    y_hi = Integer(ceil((1 + RF(mu)) * (RF(N) / RF(mu)).sqrt())) + 1
+    cands = [y_lo, y_hi]
+    if A > 0:
+        yv = Integer(round(RF(-B) / (2 * RF(A))))
+        if y_lo < yv < y_hi:
+            cands.append(yv)
+    return min(A * y^2 + B * y + C for y in cands)
+
+
+def tight_X(N, e, delta, A, B, C, mu, w):
+    """
+    Rigorous bound on v = (e*d - w)/psi  with d < N^delta :
+        v <= (e * N^delta + |w|) / min(psi).
+    When A or B is large, psi ~ N^(2+kappa) and e ~ psi, so this is ~ N^delta,
+    whereas the generic N^(alpha+delta-2+eps1) would be N^(kappa) too large.
+    """
+    RF = RealField(200)
+    pmin = psi_lower_bound(N, A, B, C, mu)
+    if pmin <= 0:
+        return None
+    dmax = Integer(ceil(N ^ RF(delta)))
+    return (Integer(e) * dmax + abs(Integer(w))) // pmin + 1
+
+
+def check_conditions(N, e, delta, mu, case):
     """
     Check the theoretical conditions for the attack to succeed.
 
-    :param N    : RSA modulus
-    :param e    : public exponent
-    :param delta: log_N(v),  i.e. v < N^delta
-    :param mu   : imbalance parameter q < p < mu*q  (mu >= 1)
-    :param eta  : extra exponent in the Z bound (default 0 = base case)
-
+    :param case : 1 (A invertible) or 2 (A = 0, B invertible)
     :return: (all_ok, alpha, eps1, eps2)
     """
-    alpha = RR(log(e, N))
-    eps1  = RR(log(16 * RR(mu), N))
-    eps2  = RR(log(RR(mu)**RR(0.5) + 1, N))
-    d     = RR(delta)
-    h     = RR(eta)
+    RF = RealField(200)
+    alpha, eps1, eps2, _, _, _ = attack_exponents(N, e, delta, mu, case)
+    d = RF(delta)
 
-    # (C1) tau_0 > 0  <=>  delta + eta < 1 - eps1 - 2*eps2
-    C1_bound = RR(1 - eps1 - 2*eps2)
-    cond1    = bool(d + h < C1_bound)
-
-    # (C2) bound on delta from the discriminant:
-    #      delta < 2 - eta - eps1 - sqrt((alpha-eta)*(1+2*eps2))
-    inner2 = (alpha - h) * (1 + 2*eps2)
-    if inner2 < 0:
-        C2_bound = RR(2 - h)       # no binding constraint when inner < 0
+    if case == 1:
+        C1 = 1 - eps1 - 2*eps2
+        C2 = 2 - eps1 - (alpha * (1 + 2*eps2)).sqrt()
+        Ca = (2 - eps1)^2 / (1 + 2*eps2)
+        txt1 = "1 - eps1 - 2*eps2"
+        txt2 = "2 - eps1 - sqrt(alpha*(1+2*eps2))"
+        txta = "(2-eps1)^2 / (1+2*eps2)"
+        epsname = "log_N(32*mu)"
     else:
-        C2_bound = RR(2 - h - eps1 - sqrt(inner2))
-    cond2 = bool(d < C2_bound)
+        C1 = RF(1)/2 - eps1 - eps2
+        C2 = ((7 + 2*eps2)/6
+              - ((1 + 2*eps2) * (1 + 2*eps2 + 6*alpha)).sqrt() / 3 - eps1)
+        Ca = ((7 + 2*eps2 - 6*eps1)^2 - 4*(1 + 2*eps2)^2) \
+             / (24 * (1 + 2*eps2))
+        txt1 = "1/2 - eps1 - eps2"
+        txt2 = "(7+2eps2)/6 - sqrt((1+2eps2)(1+2eps2+6alpha))/3 - eps1"
+        txta = "((7+2eps2-6eps1)^2 - 4(1+2eps2)^2) / (24(1+2eps2))"
+        epsname = "log_N(8*sqrt(mu))"
 
-    # (C3) bound on alpha:
-    #      alpha < 3 - 2*delta - eta - 2*eps1 - 2*eps2
-    #               + (delta+eta-1+eps1+2*eps2)^2 / (1+2*eps2)
-    C3_bound = RR(3 - 2*d - h - 2*eps1 - 2*eps2
-                  + (d + h - 1 + eps1 + 2*eps2)**2 / (1 + 2*eps2))
-    cond3 = bool(alpha < C3_bound)
+    ok1, ok2, oka = bool(d < C1), bool(d < C2), bool(alpha < Ca)
 
     print("=" * 62)
-    print("Theoretical conditions:")
+    print(f"Theoretical conditions  (case {case} : "
+          f"{'A invertible mod e' if case == 1 else 'A = 0, B invertible mod e'})")
     print(f"  alpha = log_N(e)          = {float(alpha):.4f}")
-    print(f"  eps1  = log_N(16*mu)      = {float(eps1):.4f}")
+    print(f"  eps1  = {epsname:<17} = {float(eps1):.4f}")
     print(f"  eps2  = log_N(sqrt(mu)+1) = {float(eps2):.4f}")
     print(f"  delta                     = {float(d):.4f}")
-    print(f"  eta                       = {float(h):.4f}")
     print()
-    print(f"  (C1) delta+eta < 1-eps1-2*eps2 = {float(C1_bound):.4f}")
-    print(f"       {float(d+h):.4f} < {float(C1_bound):.4f}"
-          f"  ->  {'OK' if cond1 else 'VIOLATED'}")
+    print(f"  (C1) delta < {txt1} = {float(C1):.4f}")
+    print(f"       {float(d):.4f} < {float(C1):.4f}  ->  {'OK' if ok1 else 'VIOLATED'}")
+    print(f"  (C2) delta < {txt2}")
+    print(f"       {float(d):.4f} < {float(C2):.4f}  ->  {'OK' if ok2 else 'VIOLATED'}")
+    print(f"  (C3) alpha < {txta}")
+    print(f"       {float(alpha):.4f} < {float(Ca):.4f}  ->  {'OK' if oka else 'VIOLATED'}")
     print()
-    print(f"  (C2) delta < 2-eta-eps1-sqrt((alpha-eta)*(1+2*eps2))"
-          f" = {float(C2_bound):.4f}")
-    print(f"       {float(d):.4f} < {float(C2_bound):.4f}"
-          f"  ->  {'OK' if cond2 else 'VIOLATED'}")
-    print()
-    print(f"  (C3) alpha < {float(C3_bound):.4f}")
-    print(f"       {float(alpha):.4f} < {float(C3_bound):.4f}"
-          f"  ->  {'OK' if cond3 else 'VIOLATED'}")
-    print()
-
-    all_ok = cond1 and cond2 and cond3
+    all_ok = ok1 and ok2 and oka
     print("  All conditions satisfied." if all_ok
           else "  WARNING: condition(s) not satisfied — attack may fail.")
     print("=" * 62)
-
     return all_ok, alpha, eps1, eps2
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  SHIFT POLYNOMIALS  (linearisation + ordered index sets)
+# ═══════════════════════════════════════════════════════════════════════════
+
+def _exps(poly):
+    """{(i, j, l): coeff} of a polynomial in ZZ[x,y,z]  (x^i y^j z^l)."""
+    return {(int(ex[0]), int(ex[1]), int(ex[2])): ZZ(c)
+            for ex, c in poly.dict().items()}
+
+
+def linearize(pr, poly, u):
+    """
+    Normal form of poly in ZZ[x,y,z] modulo the relation  z = x*y^u :
+        x^i y^j z^l  ->  x^{i-q} y^{j-u*q} z^{l+q},   q = min(i, j // u).
+    (u = 2 : case 1,  z = x*y^2 ;   u = 1 : case 2,  z = x*y.)
+    The reduction is exact over ZZ because the relation is monic.
+    """
+    out = {}
+    for (i, j, l), c in _exps(poly).items():
+        q = min(i, j // u)
+        key = (i - q, j - u*q, l + q)
+        out[key] = out.get(key, 0) + c
+    return pr({k: v for k, v in out.items() if v != 0})
+
+
+def exact_tau(tau):
+    """
+    tau as an EXACT rational.  QQ(0.3) is the binary fraction
+    5404319552844595/2^54 (< 3/10), which makes floor(3/tau) = 9 instead of 10.
+    Floats are therefore converted with nearby_rational(1e-9) (0.3 -> 3/10).
+    """
+    try:
+        tq = QQ(tau) if not isinstance(tau, float) else \
+            RR(tau).nearby_rational(max_error=RR(10)^-9)
+    except TypeError:
+        tq = RR(tau).nearby_rational(max_error=RR(10)^-9)
+    if tq <= 0:
+        raise ValueError("tau must be > 0")
+    return tq
+
+
+def index_sets(case, s, tau):
+    """
+    Ordered index sets of the shifts (k, l, r)  <->  x^l * y^r * P^k * e^{s-k}.
+
+    ORDER (guarantees triangularity) : first set 1, then set 2, each one in
+    increasing lexicographic order of (k, l, r).
+
+    Case 1 : E1 = {r in {0,1},           k=0..s,             l=0..s-k}
+             E2 = {r=2..floor(tau*s),    k=floor(r/tau)..s,  l=0}
+    Case 2 : F1 = {r=0,                  k=0..s,             l=0..s-k}
+             F2 = {r=1..floor(tau*s),    k=0..s,             l=0}
+    tau = 1 (default) : E2/F2 use r up to s, k >= r  (= the base code's
+    floor(j/tau) with its fixed tau=1).  tau -> 0 : fewer, cheaper extra
+    shifts, but more rows with no pivot (see create_lattice's docstring).
+
+    k_min(r) = floor(r/tau) is the correct "x-shift" condition of the base
+    code -- it, and NOT "floor(s/t)*r" with t = tau*s, is the one that must
+    scale with tau : floor(s/t)*r = floor(1/tau)*r only equals floor(r/tau)
+    when 1/tau is an integer, and otherwise under/over-counts the shifts.
+
+    Square block is lower-triangular for EVERY tau > 0 (checked at run time
+    by create_lattice).  E2/F2 is empty iff floor(tau*s) < 2 (case 1) / < 1
+    (case 2) -- that degenerate case is trivially square, not a sign that
+    the general construction is broken.
+    """
+    tq = exact_tau(tau)
+    rmax = floor(tq * s)
+    if case == 1:
+        set1 = [(k, l, r) for k in range(s + 1)
+                           for l in range(s - k + 1) for r in (0, 1)]
+        set2 = [(k, 0, r) for r in range(2, rmax + 1)
+                          for k in range(s + 1)]
+        names = ("E1", "E2")
+    else:
+        set1 = [(k, l, 0) for k in range(s + 1) for l in range(s - k + 1)]
+        set2 = [(k, 0, r) for r in range(1, rmax + 1) for k in range(s + 1)]
+        names = ("F1", "F2")
+    set1.sort()
+    set2.sort()
+    return [(names[0], idx) for idx in set1] + [(names[1], idx) for idx in set2]
+
+
+def lattice_shape(case, s, tau):
+    """
+    (rows, cols, extra) for (s, tau) : extra = number of columns without
+    diagonal value (0 <=> square triangular lattice).  Independent of A, B, C, e.
+    """
+    pr.<x, y, z> = ZZ[]
+    sh = build_shifts(pr, case, Integer(1000003), s, tau,
+                      12345, 54321, 99991, [3, 5, 7])
+    _, _, info = create_lattice(pr, sh, [3, 5, 7], verbose=False)
+    return info['nrows'], info['ncols'], info['ncols'] - info['nrows']
+
+
+def build_shifts(pr, case, e, s, tau, Ap, Bp, gam, bounds):
+    """
+    Build the ordered list of shifts.  Each entry is a dict with
+        'set'   : 'E1','E2' (case 1) / 'F1','F2' (case 2)
+        'idx'   : (k, l, r)
+        'poly'  : the linearised shift in ZZ[x,y,z]
+        'lead'  : exponents (i,j,l) of its leading monomial  x^l y^r z^k
+        'pivot' : expected diagonal value  e^{s-k} * X^l Y^r Z^k
+    """
+    x, y, z = pr.gens()
+    X, Y, Z = bounds
+    e = Integer(e)
+
+    if case == 1:
+        P = z + Ap*x*y + Bp*x + gam            # z = x*y^2
+        u = 2
+    else:
+        P = z + Bp*x + gam                     # z = x*y
+        u = 1
+
+    Pk = [pr(1)]
+    for _ in range(s):
+        Pk.append(Pk[-1] * P)
+
+    shifts = []
+    for name, (k, l, r) in index_sets(case, s, tau):
+        g = linearize(pr, e^(s - k) * x^l * y^r * Pk[k], u)
+        shifts.append({
+            'set'  : name,
+            'idx'  : (k, l, r),
+            'poly' : g,
+            'lead' : (l, r, k),
+            'pivot': e^(s - k) * X^l * Y^r * Z^k,
+        })
+    return shifts
 
 
 # ═══════════════════════════════════════════════════════════════════════════
 #  LATTICE HELPERS
 # ═══════════════════════════════════════════════════════════════════════════
 
-def create_lattice(pr, shifts, bounds, order="invlex",
-                   sort_shifts_reverse=False,
-                   sort_monomials_reverse=False):
+def create_lattice(pr, shifts, bounds, verbose=True, show_matrix=True):
     """
-    Creates the Coppersmith lattice from a list of shift polynomials.
+    Creates the Coppersmith lattice from an ORDERED list of shifts
+    (see build_shifts).  Rows keep the order of `shifts`.
 
-    FIX #1 : default order changed from "invlex" to "lex" to match the
-             lexicographic order (k, i, j) defined in the document.
+    Columns : [ pivot monomials, in the row order | extra monomials ]
+      - column i < nrows is the leading monomial of row i  -> L[i,i] is the
+        diagonal value (= e^{s-k} X^l Y^r Z^k, checked);
+      - extra columns = monomials that are the leading monomial of no shift
+        (they exist only in case 1, because of the constant term gamma).
+
+    The function CHECKS that the square block is lower triangular.
+
+    :return: L, monomials, info
+        info['diag_values']      diagonal values L[i,i]
+        info['diag_monomials']   monomial of each diagonal entry
+        info['diag_labels']      (set, (k,l,r)) of each row
+        info['extra_monomials']  columns without diagonal value
+        info['extra_cols']       their column indices
+        info['triangular']       True if the check succeeded
+        info['log2_diag_prod']   log2 of the product of diagonal values
     """
-    if pr.ngens() > 1:
-        pr_ = pr.change_ring(ZZ, order=order)
-        shifts = [pr_(shift) for shift in shifts]
+    gens = pr.gens()
+    nrows = len(shifts)
 
-    monomials = set()
-    for shift in shifts:
-        monomials.update(shift.monomials())
+    pivot_exps = [sh['lead'] for sh in shifts]
+    assert len(set(pivot_exps)) == nrows, "Two shifts share a leading monomial."
 
-    shifts.sort(reverse=sort_shifts_reverse)
-    monomials = sorted(monomials, reverse=sort_monomials_reverse)
+    polys = [_exps(sh['poly']) for sh in shifts]
+    all_exps = set()
+    for d in polys:
+        all_exps.update(d.keys())
 
-    L = matrix(ZZ, len(shifts), len(monomials))
-    for row, shift in enumerate(shifts):
-        for col, monomial in enumerate(monomials):
-            L[row, col] = (shift.monomial_coefficient(monomial)
-                           * monomial(*bounds))
+    missing = [ex for ex in pivot_exps if ex not in all_exps]
+    assert not missing, "A leading monomial does not appear in its shift."
 
-    monomials = [pr(monomial) for monomial in monomials]
-    
-    
-    def display_symbolic(M, mons, bounds):
-                       
-        print(f"\n  Lattice structure ({L.nrows()} x {L.ncols()}) :")
+    extra_exps = sorted(all_exps - set(pivot_exps),
+                        key=lambda m: (m[2], m[1], m[0]))     # by z, y, x
+    col_exps = pivot_exps + extra_exps
+    colidx = {ex: j for j, ex in enumerate(col_exps)}
+    ncols = len(col_exps)
 
-    # En-tête : numéros de colonnes
-        print(f"       ", end="")
-        for j in range(L.ncols()):
+    X, Y, Z = bounds
+    L = matrix(ZZ, nrows, ncols)
+    for row, d in enumerate(polys):
+        for ex, c in d.items():
+            L[row, colidx[ex]] = c * X^ex[0] * Y^ex[1] * Z^ex[2]
+
+    monomials = [gens[0]^i * gens[1]^j * gens[2]^l for (i, j, l) in col_exps]
+
+    # ── triangularity + diagonal checks ───────────────────────────────────
+    triangular = True
+    bad = []
+    for row in range(nrows):
+        if L[row, row] != shifts[row]['pivot']:
+            raise AssertionError(
+                f"Diagonal value of row {row} {shifts[row]['set']}"
+                f"{shifts[row]['idx']} is not e^(s-k)*X^l*Y^r*Z^k.")
+        for col in range(row + 1, nrows):
+            if L[row, col] != 0:
+                triangular = False
+                bad.append((row, col))
+    if not triangular:
+        raise AssertionError(f"Matrix NOT triangular, offending entries: {bad[:10]}")
+
+    diag_values   = [L[i, i] for i in range(nrows)]
+    diag_monos    = monomials[:nrows]
+    diag_labels   = [(sh['set'], sh['idx']) for sh in shifts]
+    extra_cols    = list(range(nrows, ncols))
+    extra_monos   = monomials[nrows:]
+    log2_diag     = sum(RR(v).log2() for v in diag_values)
+
+    info = dict(diag_values=diag_values, diag_monomials=diag_monos,
+                diag_labels=diag_labels, extra_monomials=extra_monos,
+                extra_cols=extra_cols, triangular=triangular,
+                log2_diag_prod=log2_diag, nrows=nrows, ncols=ncols)
+
+    if verbose:
+        _display(L, monomials, info, show_matrix)
+
+    return L, monomials, info
+
+
+def _display(L, monomials, info, show_matrix=True):
+    nrows, ncols = info['nrows'], info['ncols']
+    print(f"\n  Lattice structure ({nrows} x {ncols}) : "
+          f"{nrows} diagonal columns + {ncols - nrows} extra column(s)")
+    print(f"  Square block lower-triangular : {info['triangular']}")
+
+    if show_matrix:
+        print("   D = diagonal (pivot), * = non-zero, . = zero, "
+              "o = extra column (no diagonal)")
+        print("       ", end="")
+        for j in range(ncols):
             print(f"{j:>3}", end="")
         print()
-        print(f"       " + "---" * L.ncols())
-
-    # Corps : une ligne par ligne, un caractère par colonne
-        for i in range(L.nrows()):
+        print("       ", end="")
+        for j in range(ncols):
+            print(f"{('o' if j >= nrows else '|'):>3}", end="")
+        print()
+        print("       " + "---" * ncols)
+        for i in range(nrows):
             print(f"  {i:>3} | ", end="")
-            for j, mon in enumerate(monomials):
+            for j in range(ncols):
                 if i == j:
-                    print(f"{'D':>3}", end="")   # D = diagonal
+                    print(f"{'D':>3}", end="")
                 elif L[i, j] != 0:
                     print(f"{'*':>3}", end="")
                 else:
-                    print(f"{'.' :>3}", end="")
+                    print(f"{'.':>3}", end="")
             print()
 
-    # Légende des diagonales
-        print(f"\n  Légende diagonale (D) :")
-        for j, mon in enumerate(monomials):
-            print(f"    col {j:>3} : {str(mon)}")
+    print("\n  Column legend (monomial of every column) :")
+    for j, mon in enumerate(monomials):
+        tag = "diagonal" if j < nrows else "extra"
+        print(f"    col {j:>3} : {str(mon):<14} ({tag})")
 
-    display_symbolic(L, monomials, bounds)
-    
-    return L, monomials
+    print("\n  Diagonal table  "
+          "(row : shift -> diagonal value x^l*y^r*z^k*e^(s-k)) :")
+    s_val = max(idx[0] for _, idx in info['diag_labels'])   # k always reaches s
+    for i in range(nrows):
+        name, idx = info['diag_labels'][i]
+        k, l, r = idx
+        mono = str(info['diag_monomials'][i])
+        exp_e = s_val - k
+        if exp_e == 0:
+            formula = mono
+        elif mono == "1":
+            formula = f"e^{exp_e}"
+        else:
+            formula = f"{mono}*e^{exp_e}"
+        print(f"    row {i:>3} : {name}{idx}  ->  {formula}")
 
 
 def reconstruct_polynomials(B, f, modulus, monomials, bounds,
@@ -207,9 +515,6 @@ def reconstruct_polynomials(B, f, modulus, monomials, bounds,
                             divide_gcd=False):
     """
     Reconstructs polynomials from the LLL-reduced lattice basis.
-
-    FIX #2 : removed unused variables norm_squared, w, modulus_bound
-             that polluted the original code.
     """
     divide_original = f is not None
     polynomials = []
@@ -228,8 +533,6 @@ def reconstruct_polynomials(B, f, modulus, monomials, bounds,
         if divide_original and polynomial % f == 0:
             polynomial //= f
 
-        # FIX #3 : divide_gcd=False by default (unchanged), kept for
-        #          completeness but the TODO comment is removed.
         if divide_gcd:
             for i in range(len(polynomials)):
                 g = gcd(polynomial, polynomials[i])
@@ -277,7 +580,6 @@ def find_roots_gcd(pr, polynomials):
 
 def find_roots_groebner(pr, polynomials):
     """Yields roots via Gröbner bases (lex order for elimination)."""
-    # FIX #4 : renamed shadowed built-in 'vars' -> 'vars_'
     gens = pr.gens()
     s = Sequence(polynomials, pr.change_ring(QQ, order="lex"))
     while len(s) > 0:
@@ -379,123 +681,120 @@ def find_roots(pr, polynomials, method="groebner"):
 #  CORE ATTACK
 # ═══════════════════════════════════════════════════════════════════════════
 
-def modular_bivariate(N, e, m, delta, eta, a_coef, b_coef, c_coef,
-                      mu=2, w=1, roots_method="groebner"):
+def modular_bivariate(N, e, s, tau, delta, a_coef, b_coef, c_coef,
+                      mu=2, w=1, roots_method="groebner",
+                      verbose=True, show_matrix=True, bounds_mode="tight"):
     """
     Coppersmith lattice attack recovering y0 = p+q from (N, e) only.
 
-    :param N          : RSA modulus
-    :param e          : public exponent
-    :param m          : lattice parameter (controls dimension)
-    :param delta      : log_N(v),  i.e. v < N^delta
-    :param eta        : extra exponent in Z bound  (eta=0 = base case)
-    :param a_coef     : coefficient a in psi_{a,b,c}  
-    :param b_coef     : coefficient b in psi_{a,b,c}
-    :param c_coef     : coefficient c in psi_{a,b,c}
-    :param mu         : imbalance  q < p < mu*q  (default 2)
-    :param w          : constant term of f  (default 1, was -1 in NS-RSA)
-    :param roots_method: "groebner" | "resultants" | "variety"
-    :return           : (v0, y0) if a root is found, else None
-    """
-    # ── 0. Theoretical conditions ─────────────────────────────────────────
-    all_ok, alpha, eps1, eps2 = check_conditions(N, e, delta, mu, eta)
-    if not all_ok:
-        print("  [WARNING] Proceeding despite violated condition(s).")
+    :param bounds_mode: "tight" (default) : X = (e*N^delta+|w|)/min(psi),
+                        valid for ANY size of A, B, C ;
+                        "paper" : X = N^(alpha+delta-2+eps1) (case 1) /
+                        N^(alpha+delta-1+eps1) (case 2), only sharp for psi ~ N^2
+                        (resp. psi ~ N).
 
-    # ── 1. Psi coefficients from (N, a, b, c) — no p or q needed ──────────
+    :param s, tau     : lattice parameters (tau > 0, rational/real)
+    :param delta      : log_N(d),  d < N^delta
+    :param a,b,c_coef : coefficients of psi_{a,b,c}
+    :param mu         : imbalance  q < p < mu*q
+    :param w          : constant of the key equation  v*psi + w = 0 (mod e)
+    :return           : ((x0, y0) or None, info)  with x0 = v, y0 = p+q
+    """
+    # ── 1. Psi coefficients and case selection ────────────────────────────
     A, B, C = psi_coefficients(N, a_coef, b_coef, c_coef)
+    case = select_case(A, B, e)
     print(f"  [psi]  A={A},  |B|={Integer(B).nbits()} bits,  "
           f"|C|={Integer(C).nbits()} bits")
+    print(f"  [case] {case} : "
+          + ("A != 0 invertible mod e   ->  z = x*y^2,  "
+             "P = z + A'xy + B'x + gamma" if case == 1 else
+             "A = 0, B invertible mod e   ->  z = x*y,  "
+             "P = z + B'x + gamma'"))
 
-    # ── 2. Core polynomial  f(v, y) = v*(A*y^2 + B*y + C) + w ────────────
-    # Key equation: e*u = 1 + v*psi, so f(v, p+q) = 0 over ZZ.
-    # FIX #5 : w=1 (not -1); document this clearly.
-    fr   = ZZ["v", "y"]
-    v_r, y_r = fr.gens()
-    f    = v_r * (A * y_r**2 + B * y_r + C) + w
-    f    = f.change_ring(ZZ)
+    # ── 2. Theoretical conditions and bounds ──────────────────────────────
+    alpha, eps1, eps2, X_exp, Y_exp, Z_exp = attack_exponents(
+        N, e, delta, mu, case)
+    Y = max(Integer(1), Integer(ceil(N ^ Y_exp)))
+    X_t = tight_X(N, e, delta, A, B, C, mu, w) if bounds_mode == "tight" else None
+    if X_t is not None:
+        u = 2 if case == 1 else 1
+        X = max(Integer(1), X_t)
+        Z = max(Integer(1), X * Y^u)
+        RF = RealField(200)
+        lN = RF(N).log()
+        X_exp = RF(X).log() / lN
+        shift = 2 if case == 1 else 1
+        # delta_eff such that X = N^(alpha + delta_eff - shift + eps1)
+        delta_eff = X_exp - alpha + shift - eps1
+        print(f"  [bounds] mode=tight : log_N(X) = {float(X_exp):.3f} "
+              f"(paper formula would give "
+              f"{float(attack_exponents(N, e, delta, mu, case)[3]):.3f}),"
+              f"  delta_eff = {float(delta_eff):.3f}")
+    else:
+        X = max(Integer(1), Integer(ceil(N ^ X_exp)))
+        Z = max(Integer(1), Integer(ceil(N ^ Z_exp)))
+        delta_eff = delta
+    all_ok, alpha, eps1, eps2 = check_conditions(N, e, delta_eff, mu, case)
+    if not all_ok:
+        print("  [WARNING] Proceeding despite violated condition(s).")
+    print(f"  [bounds]  X = {X.nbits()} bits,  Y = {Y.nbits()} bits,  "
+          f"Z = {Z.nbits()} bits   (v < X, p+q < Y)")
 
-    # ── 3. Three-variable ring with linearisation  z = A*v*y^2 + w ────────
-    # FIX #6 : linearisation is z = A*v*y^2 + w (not v*y^2 + w).
-    # This is consistent with Z = A*V*Y^2*N^eta.
-    pr         = ZZ["v", "y", "z"]
-    v3, y3, z3 = pr.gens()
-    qr         = pr.quotient((A * v3 * y3**2 + w) - z3)
+    # ── 3. Normalised equation modulo e ───────────────────────────────────
+    Ap, Bp, gam = normalised_coefficients(case, A, B, C, e, w)
+    if verbose:
+        print(f"  [mod e]  A' = {'0' if case == 2 else str(Ap)[:18] + '...'},"
+              f"  B' = {str(Bp)[:18]}...,  gamma = {str(gam)[:18]}...")
 
-    # ── 4. Bounds ─────────────────────────────────────────────────────────
-    # FIX #7 : V and Y derived from alpha, eps1, eps2 (not from gamma).
-    # FIX #8 : Z = A*V*Y^2*N^eta  (not born_A*V*Y^2 + w).
-    V = Integer(ceil(N ** RR(alpha + RR(delta) - 2 + eps1)))
-    Y = Integer(ceil(N ** RR(RR(0.5) + eps2)))
-    Z = Integer(ceil(V * Y**2 * N**RR(eta)))
-    print(f"  [bounds]  V ~ N^{float(alpha+RR(delta)-2+eps1):.3f} "
-          f"({V.nbits()} bits),  "
-          f"Y ~ N^{float(RR(0.5)+eps2):.3f} ({Y.nbits()} bits),  "
-          f"Z ({Z.nbits()} bits)")
+    # ── 4. Shifts, lattice, LLL ───────────────────────────────────────────
+    pr.<x, y, z> = ZZ[]
+    shifts = build_shifts(pr, case, e, s, tau, Ap, Bp, gam, [X, Y, Z])
+    print(f"  [params]  s = {s}, tau = {tau} (= {exact_tau(tau)}),  "
+          f"floor(tau*s) = {floor(exact_tau(tau) * s)}")
+    print(f"  [lattice]  {len(shifts)} shifts "
+          f"({sum(1 for sh in shifts if sh['set'][-1] == '1')} in set 1, "
+          f"{sum(1 for sh in shifts if sh['set'][-1] == '2')} in set 2)")
 
-    # ── 5. Shift polynomials — lexicographic order on (k, i, j) ───────────
-    # FIX #9  : main shifts use v^i * y^j * f^k * e^{m-k}
-    #           (was v^{k-i} which could be negative).
-    # FIX #10 : extra-shift loop syntax corrected
-    #           (was floor(1/tau)j which is a SyntaxError).
-    # FIX #11 : p0 removed (was referenced but never defined).
-    tau    = 1
-    shifts = []
-
-    # Main shifts : lexicographic in (k, i, j)
-    for k in range(m + 1):
-        for i in range(m - k + 1):
-            for j in range(2):
-                shift = v3**i * y3**j * f**k * e**(m - k)
-                shifts.append(qr(shift).lift())
-
-    # Extra shifts
-    for j in range(2, floor(tau * m) + 1):
-        for k in range(floor(j / tau), m + 1):
-            shift = y3**j * f**k * e**(m - k)
-            shifts.append(qr(shift).lift())
-
-    print(f"  [lattice]  {len(shifts)} shifts, building matrix...")
-
-    # ── 6. Lattice + LLL ──────────────────────────────────────────────────
-    L, monomials = create_lattice(pr, shifts, [V, Y, Z])
-    
+    L, monomials, info = create_lattice(pr, shifts, [X, Y, Z],
+                                        verbose=verbose,
+                                        show_matrix=show_matrix)
     print(f"  [lattice]  {L.nrows()} x {L.ncols()}, running LLL...")
     L = L.LLL()
 
-    # ── 7. Polynomial reconstruction ──────────────────────────────────────
-    fr2      = ZZ["v", "y"]
-    v2, y2   = fr2.gens()
-    f2       = v2 * (A * y2**2 + B * y2 + C) + w
+    # ── 5. Polynomial reconstruction ──────────────────────────────────────
+    fr2.<x2, y2> = ZZ[]
+    f2     = x2 * (A * y2^2 + B * y2 + C) + w          # true integer relation
 
-    # FIX #12 : preprocess substitutes z -> A*v*y^2 + w (not v*y^2 + w).
+    u = 2 if case == 1 else 1                           # z = x * y^u
+
+    def back_substitute(p):
+        if p in ZZ:
+            return fr2(ZZ(p))
+        return p(x2, y2, x2 * y2^u)
+
     polynomials = reconstruct_polynomials(
-        L, f2, e**m, monomials, [V, Y, Z],
-        preprocess_polynomial=lambda p:
-            p(v2, y2, A * v2 * y2**2 + w) if not isinstance(p, Integer) else p
+        L, f2, e^s, monomials, [X, Y, Z],
+        preprocess_polynomial=back_substitute
     )
 
     print(f"  [roots]  {len(polynomials)} polynomials, "
           f"searching roots ({roots_method})...")
 
-    
-    # ── CHANGED : cas B=0 ────────────────────────────
     if B == 0:
         print("  [INFO] B=0 detected : f is even in y. "
               "Both y0 and -y0 will be tested as roots.")
 
-    # ── 8. Root finding ───────────────────────────────────────────────────
-    for vy in find_roots(fr2, polynomials, method=roots_method):
-        v0 = vy.get(v2, 0)
-        y0 = vy.get(y2, 0)
-        if v0 == 0 or y0 == 0:
+    # ── 6. Root finding ───────────────────────────────────────────────────
+    for xy in find_roots(fr2, polynomials, method=roots_method):
+        x0 = xy.get(x2, 0)
+        y0 = xy.get(y2, 0)
+        if x0 == 0 or y0 == 0:
             continue
 
-        # CHANGED : si B=0, tester y0 et -y0
         candidates = [y0, -y0] if B == 0 else [y0]
 
         for y_candidate in candidates:
-            disc = Integer(y_candidate)**2 - 4*N
+            disc = Integer(y_candidate)^2 - 4*N
             if disc < 0:
                 continue
             sq = isqrt(disc)
@@ -503,9 +802,9 @@ def modular_bivariate(N, e, m, delta, eta, a_coef, b_coef, c_coef,
                 p_test = (Integer(y_candidate) + sq) // 2
                 q_test = (Integer(y_candidate) - sq) // 2
                 if p_test * q_test == N and p_test > 1 and q_test > 1:
-                    return v0, y_candidate
+                    return (x0, y_candidate), info
 
-    return None
+    return None, info
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -516,21 +815,7 @@ def generate_instance(modulus_bit_length, delta, a_coef, b_coef, c_coef,
                       mu=2, w=1, max_attempts=500):
     """
     Generate (N, e) satisfying  e*u - v*psi_{a,b,c}(N) = 1
-    with d = e^{-1} mod psi  of size ~ N^delta  (pertinent regime).
-
-    Strategy to enforce  d ~ N^delta :
-    ─────────────────────────────────
-    Instead of drawing v then deriving e (which gives uncontrolled d),
-    we directly draw d in [N^{0.9*delta}, N^delta], then set:
-        e = d^{-1}  mod psi
-    and verify the key equation  e*d ≡ 1 (mod psi), i.e.
-        e*d - 1 = v * psi   for some integer v.
-    We then check that v = (e*d - 1) / psi satisfies v < N^delta.
-
-    This guarantees:
-        - d is genuinely close to the bound N^delta  (attack is non-trivial)
-        - the key equation holds exactly
-        - v < N^delta  (attack condition satisfied)
+    with d = e^{-1} mod psi  of size ~ N^delta.
 
     Steps:
         1. Pick primes p, q with q < p < mu*q  ->  N = p*q
@@ -538,10 +823,9 @@ def generate_instance(modulus_bit_length, delta, a_coef, b_coef, c_coef,
         3. Draw d uniformly in [N^{0.9*delta}, N^delta]
         4. Compute e = d^{-1} mod psi  (requires gcd(d, psi) = 1)
         5. Compute v = (e*d - 1) / psi  and check v < N^delta
-        6. Return (N, e, p, q, v)
+        6. NEW : require A (if A != 0) or B (if A = 0) invertible mod e
+        7. Return (N, e, p, q, v)
     """
-    
-    
     d_bit_length = ceil(modulus_bit_length * RR(delta))
     print(f"Generating {modulus_bit_length}-bit instance, "
           f"d ~ N^{float(delta):.3f} ({d_bit_length} bits), "
@@ -551,10 +835,9 @@ def generate_instance(modulus_bit_length, delta, a_coef, b_coef, c_coef,
         set_random_seed(int(time.time()) + attempt)
         half = modulus_bit_length // 2
 
-        # ── Génération de p, q ────────────────────────────────────────────
-        q = random_prime(2**half - 1, lbound=2**(half - 1))
+        q = random_prime(2^half - 1, lbound=2^(half - 1))
         p = random_prime(
-            min(Integer(ceil(mu * q)) - 1, 2**half - 1),
+            min(Integer(ceil(mu * q)) - 1, 2^half - 1),
             lbound=q + 1
         )
         if p <= q or p >= mu * q:
@@ -564,26 +847,25 @@ def generate_instance(modulus_bit_length, delta, a_coef, b_coef, c_coef,
         if N.nbits() != modulus_bit_length:
             continue
 
-        # ── Calcul de psi ─────────────────────────────────────────────────
-        psi = (Integer(a_coef)*p**2 + Integer(b_coef)*p + Integer(c_coef)) \
-            * (Integer(a_coef)*q**2 + Integer(b_coef)*q + Integer(c_coef))
+        psi = (Integer(a_coef)*p^2 + Integer(b_coef)*p + Integer(c_coef)) \
+            * (Integer(a_coef)*q^2 + Integer(b_coef)*q + Integer(c_coef))
 
         if psi <= 0:
             continue
 
-        d_min = Integer(floor(N ** RR(delta * 0.9)))
-        d_max = Integer(floor(N ** RR(delta)))
+        d_min = Integer(floor(N ^ RR(delta * 0.9)))
+        d_max = Integer(floor(N ^ RR(delta)))
 
         if d_min < 2 or d_min >= d_max:
             continue
 
         d_candidate = ZZ.random_element(d_min, d_max)
 
-        # ── e = d^{-1} mod psi  (nécessite gcd(d, psi) = 1) ──────────────
         if gcd(d_candidate, psi) != 1:
             continue
 
-        e_candidate = inverse_mod(d_candidate, psi)
+        # e*d = w + v*psi  <=>  e = w * d^{-1} mod psi   (w arbitrary)
+        e_candidate = (Integer(w) * inverse_mod(d_candidate, psi)) % psi
 
         ed_minus_w = e_candidate * d_candidate - w
         if ed_minus_w <= 0 or ed_minus_w % psi != 0:
@@ -591,28 +873,28 @@ def generate_instance(modulus_bit_length, delta, a_coef, b_coef, c_coef,
 
         v = ed_minus_w // psi
 
-        # ── Vérification de la condition v < N^delta ──────────────────────
-        v_max = Integer(floor(N ** RR(delta)))
+        v_max = Integer(floor(N ^ RR(delta)))
         if v <= 0 or v >= v_max:
             continue
 
-        # ── e doit être premier (requis en RSA standard) ──────────────────
-        # CHANGED : si e n'est pas premier, on peut accepter quand même
-        # (l'attaque ne requiert pas que e soit premier), mais on le signale.
+        # NEW : A (case 1) or B (case 2) must be invertible mod e
+        A_, B_, _ = psi_coefficients(N, a_coef, b_coef, c_coef)
+        pivot_coef = A_ if A_ != 0 else B_
+        if pivot_coef == 0 or gcd(pivot_coef, e_candidate) != 1:
+            continue
+
         e_is_prime = is_prime(e_candidate)
 
-        # Sanity check final
         assert e_candidate * d_candidate % psi == w % psi, \
             "Key equation violated!"
 
         print(f"  Done after {attempt+1} attempt(s).  "
-              f"|d|={d_candidate.nbits()} bits "        # taille réelle de d
+              f"|d|={d_candidate.nbits()} bits "
               f"(bound: {d_bit_length} = N^{float(delta):.3f}),  "
               f"|e|={e_candidate.nbits()} bits,  "
               f"|v|={v.nbits()} bits,  "
               f"e premier={'oui' if e_is_prime else 'non'}")
 
-        # p, q, v retournés uniquement pour vérification post-hoc
         return N, e_candidate, p, q, v
 
     raise RuntimeError(
@@ -620,7 +902,7 @@ def generate_instance(modulus_bit_length, delta, a_coef, b_coef, c_coef,
         f"after {max_attempts} attempts.\n"
         f"  Suggestions:\n"
         f"  1. Augmenter max_attempts (actuellement {max_attempts})\n"
-        f"a*c={a_coef*c_coef})\n"
+        f"  2. Verifier que psi > 0 et que A (ou B si A=0) est inversible mod e\n"
         f"  3. Réduire delta (actuellement {float(delta):.3f})\n"
         f"  4. Augmenter mu (actuellement {float(mu):.2f})"
     )
@@ -630,45 +912,40 @@ def generate_instance(modulus_bit_length, delta, a_coef, b_coef, c_coef,
 #  ATTACK WRAPPER
 # ═══════════════════════════════════════════════════════════════════════════
 
-def attack_instance(N, e, delta, eta, m, a_coef, b_coef, c_coef,
-                    mu=2, w=1, method="groebner"):
+def attack_instance(N, e, delta, s, tau, a_coef, b_coef, c_coef,
+                    mu=2, w=1, method="groebner",
+                    verbose=True, show_matrix=True, bounds_mode="tight"):
     """
     Factor N from the public key (N, e) only.
 
     1. Calls modular_bivariate to recover y0 = p+q.
-    2. Solves X^2 - y0*X + N = 0  =>  p = (y0+sqrt(disc))/2,
-                                       q = (y0-sqrt(disc))/2.
+    2. Solves X^2 - y0*X + N = 0  =>  p, q.
     3. Recovers d via phi = psi_{a,b,c}(N) at the true p+q.
 
-    FIX #17 : eta added as explicit parameter (was missing).
-    FIX #18 : p, q computed from y0 .
-    
-
-    :return: ((p, q, d), elapsed) on success, (None, elapsed) on failure.
+    :return: ((p, q, d) or None, elapsed, info)
+             info = diagonal values, diagonal monomials, extra monomials, ...
     """
-    
     print("\nRunning lattice attack on (N, e)...")
     start = time.perf_counter()
 
-    solution = modular_bivariate(
-        N, e, m, delta, eta, a_coef, b_coef, c_coef,
-        mu=mu, w=w, roots_method=method
+    solution, info = modular_bivariate(
+        N, e, s, tau, delta, a_coef, b_coef, c_coef,
+        mu=mu, w=w, roots_method=method,
+        verbose=verbose, show_matrix=show_matrix, bounds_mode=bounds_mode
     )
     elapsed = time.perf_counter() - start
 
     if solution is None:
         print("No solution found.")
-        return None, elapsed
+        return None, elapsed, info
 
-    # modular_bivariate returns (v0, y0); only y0 = p+q is needed here.
-    _, y0 = solution
+    x0, y0 = solution
 
-    # CHANGED : si B=0, tester y0 et -y0
     A_v, B_v, C_v = psi_coefficients(N, a_coef, b_coef, c_coef)
     candidates = [y0, -y0] if B_v == 0 else [y0]
 
     for y_candidate in candidates:
-        disc = Integer(y_candidate)**2 - 4*N
+        disc = Integer(y_candidate)^2 - 4*N
         if disc < 0:
             continue
         sq = isqrt(disc)
@@ -680,95 +957,88 @@ def attack_instance(N, e, delta, eta, m, a_coef, b_coef, c_coef,
             if p < q:
                 p, q = q, p
             pq  = p + q
-            phi = A_v * pq**2 + B_v * pq + C_v
-            d   = inverse_mod(e, phi)
-            return (p, q, d), elapsed
+            phi = A_v * pq^2 + B_v * pq + C_v
+            # e*d = w + v*phi  ->  d = (w + v*phi)/e   (valid for ANY w,
+            # even when gcd(e, phi) != 1, unlike d = w * e^{-1} mod phi)
+            num = Integer(w) + Integer(x0) * phi
+            if num % e == 0:
+                d = num // e
+            else:
+                d = (Integer(w) * inverse_mod(e, phi)) % phi
+            return (p, q, d), elapsed, info
 
     print("Failed: p*q != N.")
-    return None, elapsed
+    return None, elapsed, info
+
 
 # ═══════════════════════════════════════════════════════════════════════════
-#  PARAMETERS
+#  PARAMETERS + MAIN
 # ═══════════════════════════════════════════════════════════════════════════
 
-modulus_bit_length = 512
-delta  = RR(0.35)      # v < N^delta
-eta    = RR(0.1)       # extra exponent in Z bound (0 = base case)
-m      = 3             # lattice parameter
-mu     = RR(2.0)       # imbalance : q < p < mu*q
-w      = 1             # constant term of f  (1 for our attack)
-method = "groebner"    # "groebner" | "resultants" | "variety"
+if __name__ == "__main__":
+    modulus_bit_length = 512
+    delta  = RR(0.35)      # d < N^delta
+    s      = 3             # lattice parameter
+    tau    = 1             # lattice parameter: extra shifts r = 2..floor(tau*s)
+    mu     = 10      # imbalance : q < p < mu*q
+    w      = 3             # ANY integer (also <0 or large): e*d - v*psi = w
+    method = "groebner"    # "groebner" | "resultants" | "variety"
 
-# Coefficients of psi_{a,b,c} = (ap^2+bp+c)(aq^2+bq+c)
-a_coef = Integer(1)
-b_coef = Integer(10000)
-c_coef = Integer(-1)
+    # Coefficients of psi_{a,b,c} = (ap^2+bp+c)(aq^2+bq+c)
+    # ── Case 1 (A = a*c != 0, invertible mod e) :
+    a_coef = Integer(10000)
+    b_coef = Integer(-20000)
+    c_coef = Integer(10000)
+    # ── Case 2 (A = 0, B invertible mod e) : e.g.
+    # a_coef = Integer(0); b_coef = Integer(3); c_coef = Integer(5)
 
-# FIX #21 : assertions guard against invalid coefficients
-assert a_coef > 0,          "Require a > 0"
 
+    print("=" * 65)
+    print(f"  N = {modulus_bit_length} bits | delta = {float(delta):.3f} "
+          f"| s = {s} | tau = {tau}")
+    print(f"  mu = {float(mu):.3f}  (q < p < mu*q) | w = {w}")
+    print(f"  psi_{{a={a_coef}, b={b_coef}, c={c_coef}}} :  "
+          f"A = a*c = {a_coef*c_coef} ")
+    print(f"  Root-finding method : {method}")
+    print("=" * 65)
 
-print("=" * 65)
-print(f"  N = {modulus_bit_length} bits | delta = {float(delta):.3f} "
-      f"| eta = {float(eta):.3f} | m = {m}")
-print(f"  mu = {float(mu):.3f}  (q < p < mu*q) | w = {w}")
-print(f"  psi_{{a={a_coef}, b={b_coef}, c={c_coef}}} :  "
-      f"A = a*c = {a_coef*c_coef} ")
-print(f"  Root-finding method : {method}")
-print("=" * 65)
+    instance = generate_instance(
+        modulus_bit_length, delta, a_coef, b_coef, c_coef,
+        mu=mu, w=w
+    )
+    N, e, p_true, q_true, v_true = instance
 
-# ── Step 1 : generate a fresh instance ───────────────────────────────────
-instance = generate_instance(
-    modulus_bit_length, delta, a_coef, b_coef, c_coef,
-    mu=mu, w=w
-)
+    print(f"\nPublic key (used in attack):")
+    print(f"  N = {N}")
+    print(f"  e = {e}")
+    print(f"\n[Verification only — not used in attack]")
+    print(f"  p_true = {p_true}  ({p_true.nbits()} bits)")
+    print(f"  q_true = {q_true}  ({q_true.nbits()} bits)")
+    print(f"  v_true = {v_true}  ({v_true.nbits()} bits)")
+    print(f"  p+q    = {p_true + q_true}\n")
 
-# generate_instance returns (N, e, p, q, v)
+    result, elapsed, info = attack_instance(
+        N, e,
+        delta=delta, s=s, tau=tau,
+        a_coef=a_coef, b_coef=b_coef, c_coef=c_coef,
+        mu=mu, w=w, method=method
+    )
 
-N, e, p_true, q_true, v_true = instance
-
-print(f"\nPublic key (used in attack):")
-print(f"  N = {N}")
-print(f"  e = {e}")
-print(f"\n[Verification only — not used in attack]")
-print(f"  p_true = {p_true}  ({p_true.nbits()} bits)")
-print(f"  q_true = {q_true}  ({q_true.nbits()} bits)")
-print(f"  v_true = {v_true}  ({v_true.nbits()} bits)")
-print(f"  p+q    = {p_true + q_true}\n")
-
-# ── Step 2 : attack using (N, e) only ────────────────────────────────────
-# FIX #22 : all arguments passed by keyword to avoid ordering mistakes
-result, elapsed = attack_instance(
-    N, e,
-    delta=delta, eta=eta, m=m,
-    a_coef=a_coef, b_coef=b_coef, c_coef=c_coef,
-    mu=mu, w=w, method=method
-)
-
-print()
-if result is not None:
-    p_found, q_found, d_found = result
-    print(f"Attack SUCCEEDED in {elapsed:.3f}s")
-    print(f"  p = {p_found}")
-    print(f"  q = {q_found}")
-    print(f"  d = {d_found}")
-    if p_found * q_found == N:
-        print("  [OK] p * q == N confirmed.")
-    if {p_found, q_found} == {p_true, q_true}:
-        print("  [OK] Matches true primes.")
+    print()
+    if result is not None:
+        p_found, q_found, d_found = result
+        print(f"Attack SUCCEEDED in {elapsed:.3f}s")
+        print(f"  p = {p_found}")
+        print(f"  q = {q_found}")
+        print(f"  d = {d_found}")
+        if p_found * q_found == N:
+            print("  [OK] p * q == N confirmed.")
+        if {p_found, q_found} == {p_true, q_true}:
+            print("  [OK] Matches true primes.")
+        else:
+            print("  [!!] Primes differ from true values — check psi formulas.")
     else:
-        print("  [!!] Primes differ from true values — check psi formulas.")
-else:
-    print(f"Attack FAILED after {elapsed:.3f}s")
-    alpha_val = float(RR(log(e) / log(N)))
-    eps1_val  = float(RR(log(16*mu) / log(N)))
-    eps2_val  = float(RR(log(RR(mu)**0.5 + 1) / log(N)))
-    C1 = 1 - eps1_val - 2*eps2_val
-    C2 = float(2 - RR(eta) - eps1_val
-               - sqrt((alpha_val - float(eta))*(1 + 2*eps2_val)))
-    print(f"  alpha = log_N(e) = {alpha_val:.4f}")
-    print(f"  (C1) delta + eta < {C1:.4f}  "
-          f"-> {'OK' if float(delta)+float(eta) < C1 else 'VIOLATED'}")
-    print(f"  (C2) delta < {C2:.4f}  "
-          f"-> {'OK' if float(delta) < C2 else 'VIOLATED'}")
-    print("  -> Increase m, or verify conditions C1/C2/C3.") 
+        print(f"Attack FAILED after {elapsed:.3f}s")
+        A_v, B_v, _ = psi_coefficients(N, a_coef, b_coef, c_coef)
+        check_conditions(N, e, delta, mu, select_case(A_v, B_v, e))
+        print("  -> Increase s (and tau), or verify the conditions above.")
